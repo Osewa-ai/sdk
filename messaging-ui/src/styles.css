@@ -493,6 +493,15 @@
   color: var(--osw-danger);
 }
 
+.osw-seen::before {
+  content: "·";
+  margin-right: 6px;
+}
+
+.osw-seen:first-child::before {
+  content: none;
+}
+
 .osw-typing {
   display: flex;
   align-items: center;

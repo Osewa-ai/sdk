@@ -1,6 +1,6 @@
 {
   "name": "@osewa/messaging",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Headless client for Osewa in-app support messaging: conversations, messages, realtime, and sessions.",
   "type": "module",
   "license": "MIT",

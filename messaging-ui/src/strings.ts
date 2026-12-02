@@ -25,6 +25,7 @@ export interface Strings {
   ai: string;
   sending: string;
   failed: string;
+  seen: string;
   retry: string;
   discard: string;
   statusOpen: string;
@@ -70,6 +71,7 @@ const en: Strings = {
   ai: "AI",
   sending: "Sending…",
   failed: "Not sent",
+  seen: "Seen",
   retry: "Retry",
   discard: "Discard",
   statusOpen: "Open",
@@ -115,6 +117,7 @@ const es: Strings = {
   ai: "IA",
   sending: "Enviando…",
   failed: "No enviado",
+  seen: "Visto",
   retry: "Reintentar",
   discard: "Descartar",
   statusOpen: "Abierta",

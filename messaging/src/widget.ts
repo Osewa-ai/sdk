@@ -1,18 +1,12 @@
 import { createOsewaMessaging, type OsewaMessaging } from "./client.ts";
 import { OsewaError, errorFromResponse } from "./errors.ts";
 import { realClock, type Clock, type WebSocketFactory } from "./realtime.ts";
-import type { FetchLike, SessionGrant, SessionStrategy } from "./types.ts";
+import type { FetchLike, KeyValueStorage, SessionGrant, SessionStrategy } from "./types.ts";
 
 export const WIDGET_ACCESS_TTL_MS = 30 * 60_000;
 export const WIDGET_REALTIME = { ticketPath: "/v1/widget/ws-ticket", socketPath: "/v1/widget/ws" };
 
 export type WidgetIdentity = { userId: string; userHash: string } | { identityToken: string } | null;
-
-export interface KeyValueStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
 
 export interface WidgetSessionOptions {
   baseUrl: string;

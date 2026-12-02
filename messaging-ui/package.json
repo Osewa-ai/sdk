@@ -1,6 +1,6 @@
 {
   "name": "@osewa/messaging-ui",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Themable React components for Osewa in-app support messaging, built on @osewa/messaging-react.",
   "type": "module",
   "license": "MIT",

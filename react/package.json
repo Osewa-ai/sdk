@@ -1,6 +1,6 @@
 {
   "name": "@osewa/widget-react",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "React SDK for embedding the Osewa support widget in your own React app.",
   "type": "module",
   "license": "MIT",

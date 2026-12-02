@@ -63,6 +63,7 @@ export class FakeOsewaServer {
   private seq = 0;
   private acceptSockets = true;
   private readonly readAt = new Map<string, string>();
+  private readonly agentReadAt = new Map<string, string>();
   private widget: { pk: string; needsContactInfo: boolean; config: Record<string, unknown>; refresh: Set<string> } | null =
     null;
   identified: { name: string; email: string } | null = null;
@@ -194,6 +195,19 @@ export class FakeOsewaServer {
       messageEvent: { ...wireMessage(msg), conversationId: ticket.threadId, senderType: `SENDER_TYPE_${msg.senderType.toUpperCase()}` },
     });
     return msg;
+  }
+
+  agentReads(conversationId: string): string {
+    const ticket = this.mustTicket(conversationId);
+    const at = this.iso();
+    this.agentReadAt.set(ticket.threadId, at);
+    this.push({
+      event: "conversation.read",
+      conversationId: ticket.threadId,
+      ticketId: ticket.id,
+      conversationReadEvent: { conversationId: ticket.threadId, ticketId: ticket.id, readerType: "agent", lastReadAt: at },
+    });
+    return at;
   }
 
   agentTyping(conversationId: string, active: boolean, opts: { bot?: boolean; ttlSeconds?: number } = {}): void {
@@ -510,6 +524,7 @@ export class FakeOsewaServer {
       lastActivityAt: t.updatedAt,
       conversationId: t.threadId,
       unreadCount: this.unread(t),
+      ...(this.agentReadAt.has(t.threadId) ? { agentLastReadAt: this.agentReadAt.get(t.threadId) } : {}),
       ...(Object.keys(t.context).length > 0 ? { context: t.context } : {}),
     };
   }

@@ -53,6 +53,7 @@ export interface Conversation {
   createdAt: Date;
   messageCount: number;
   unreadCount: number;
+  agentLastReadAt?: Date;
   context: Record<string, string>;
   assignedAgent?: AssignedAgent;
 }
@@ -78,6 +79,17 @@ export interface SessionGrant {
   token: string;
   expiresAt: number;
   customer: Customer;
+}
+
+export interface KeyValueStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export interface SessionCacheOptions {
+  userKey: string;
+  storage?: KeyValueStorage | null;
 }
 
 export interface SessionStrategy {

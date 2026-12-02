@@ -1,6 +1,6 @@
 {
   "name": "@osewa/server",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Sign Osewa identity tokens on your server for @osewa/messaging and the Osewa widget.",
   "type": "module",
   "license": "MIT",

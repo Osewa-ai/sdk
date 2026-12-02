@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { OsewaMessaging } from "./client.ts";
+import { createOsewaMessaging, type OsewaMessaging, type OsewaMessagingOptions } from "./client.ts";
 import { OsewaError } from "./errors.ts";
 import { createFakeMessaging, type FakeMessaging } from "./testing/index.ts";
 import { ManualClock } from "./testing/manual-clock.ts";
@@ -22,6 +22,12 @@ afterEach(() => {
 });
 
 describe("session", () => {
+  test("the locale option is kept on the client, and blank means unset", () => {
+    expect(setup({ client: { locale: "es-MX" } }).client.locale).toBe("es-MX");
+    expect(setup({ client: { locale: "  " } }).client.locale).toBeUndefined();
+    expect(setup().client.locale).toBeUndefined();
+  });
+
   test("connect exchanges the identity token for a one-hour session and opens the socket", async () => {
     const { client, server } = setup();
     await client.connect();
@@ -66,6 +72,104 @@ describe("session", () => {
     expect(server.requests.filter((r) => r.path === "/v1/portal/auth/token-exchange")).toHaveLength(2);
   });
 });
+
+function memoryStorage() {
+  const items = new Map<string, string>();
+  return {
+    items,
+    getItem: (k: string) => items.get(k) ?? null,
+    setItem: (k: string, v: string) => void items.set(k, v),
+    removeItem: (k: string) => void items.delete(k),
+  };
+}
+
+describe("session cache", () => {
+  const exchanges = (server: FakeMessaging["server"]) =>
+    server.requests.filter((r) => r.path === "/v1/portal/auth/token-exchange").length;
+
+  test("a second client on the same page session reuses the cached session without an exchange", async () => {
+    const storage = memoryStorage();
+    const clock = new ManualClock();
+    const a = setup({ now: () => clock.now(), client: { clock, sessionCache: { userKey: "u1", storage } } });
+    await a.client.connect();
+    expect(exchanges(a.server)).toBe(1);
+    expect(storage.items.size).toBe(1);
+
+    const b = createOsewaMessagingOn(a, { clock, sessionCache: { userKey: "u1", storage } });
+    await b.connect();
+    await flush();
+    expect(exchanges(a.server)).toBe(1);
+    expect(b.customer.getState()?.email).toBe("ada@example.com");
+    expect(b.connection.getState()).toBe("connected");
+  });
+
+  test("another user's cached session is discarded, not reused", async () => {
+    const storage = memoryStorage();
+    const a = setup({ client: { sessionCache: { userKey: "u1", storage } } });
+    await a.client.connect();
+    const b = createOsewaMessagingOn(a, { sessionCache: { userKey: "u2", storage } });
+    await b.connect();
+    expect(exchanges(a.server)).toBe(2);
+    expect(JSON.parse([...storage.items.values()][0] ?? "{}").userKey).toBe("u2");
+  });
+
+  test("a cached session close to expiry is exchanged again", async () => {
+    const storage = memoryStorage();
+    const clock = new ManualClock();
+    const a = setup({ now: () => clock.now(), client: { clock, sessionCache: { userKey: "u1", storage } } });
+    await a.client.connect();
+    clock.advance(59 * 60_000 + 1);
+    const b = createOsewaMessagingOn(a, { clock, sessionCache: { userKey: "u1", storage } });
+    await b.connect();
+    expect(exchanges(a.server)).toBe(2);
+  });
+
+  test("a cached session the server no longer accepts is dropped and exchanged again", async () => {
+    const storage = memoryStorage();
+    const a = setup({ client: { sessionCache: { userKey: "u1", storage } } });
+    await a.client.connect();
+    const key = [...storage.items.keys()][0] ?? "";
+    const cached = JSON.parse(storage.items.get(key) ?? "{}");
+    storage.items.set(key, JSON.stringify({ ...cached, token: "revoked-token" }));
+    const b = createOsewaMessagingOn(a, { sessionCache: { userKey: "u1", storage } });
+    await b.listConversations();
+    expect(exchanges(a.server)).toBe(2);
+    expect(JSON.parse(storage.items.get(key) ?? "{}").token).not.toBe("revoked-token");
+  });
+
+  test("shutdown clears the cache, and corrupt entries are ignored", async () => {
+    const storage = memoryStorage();
+    const a = setup({ client: { sessionCache: { userKey: "u1", storage } } });
+    await a.client.connect();
+    a.client.shutdown();
+    expect(storage.items.size).toBe(0);
+
+    storage.items.set("osewa.session." + a.server.baseUrl, "{not json");
+    const b = createOsewaMessagingOn(a, { sessionCache: { userKey: "u1", storage } });
+    await b.connect();
+    expect(exchanges(a.server)).toBe(2);
+  });
+
+  test("an empty userKey is refused, and no storage means no cache", async () => {
+    expect(() => setup({ client: { sessionCache: { userKey: "" } } })).toThrow(OsewaError);
+    const a = setup({ client: { sessionCache: { userKey: "u1", storage: null } } });
+    await a.client.connect();
+    expect(exchanges(a.server)).toBe(1);
+  });
+});
+
+function createOsewaMessagingOn(fake: FakeMessaging, client: Partial<OsewaMessagingOptions>): OsewaMessaging {
+  const c = createOsewaMessaging({
+    baseUrl: fake.server.baseUrl,
+    getIdentityToken: () => "fake-identity-token",
+    fetch: fake.server.fetch,
+    createSocket: fake.server.createSocket,
+    random: () => 0.5,
+    ...client,
+  });
+  opened.push(c);
+  return c;
+}
 
 describe("conversations", () => {
   test("start creates a conversation, seeds its thread, and needs no thread lookup", async () => {
@@ -414,6 +518,74 @@ describe("unread and read state", () => {
       );
     await flush();
     expect(client.unread.getState().total).toBe(0);
+  });
+});
+
+describe("seen by an agent", () => {
+  test("a conversation carries the agents' read position from the server", async () => {
+    const { client, server } = setup();
+    const id = server.seedConversation("S", "B");
+    await client.connect();
+    await client.refreshConversations({ status: "any" });
+    expect(client.conversations.getState().items[0]?.agentLastReadAt).toBeUndefined();
+
+    const at = server.agentReads(id);
+    await client.refreshConversations({ status: "any" });
+    expect(client.conversations.getState().items[0]?.agentLastReadAt?.toISOString()).toBe(at);
+  });
+
+  test("an agent reading updates the conversation live without a request", async () => {
+    const { client, server } = setup();
+    const id = server.seedConversation("S", "B");
+    await client.connect();
+    await client.refreshConversations({ status: "any" });
+    await flush();
+    const updates: string[] = [];
+    client.on("conversationUpdated", (c) => updates.push(c.id));
+    const before = server.requests.length;
+
+    const at = server.agentReads(id);
+    await flush();
+    expect(client.conversations.getState().items.find((c) => c.id === id)?.agentLastReadAt?.toISOString()).toBe(at);
+    expect(updates).toEqual([id]);
+    expect(server.requests.length).toBe(before);
+  });
+
+  test("an agent reading leaves the customer's unread count alone", async () => {
+    const { client, server } = setup();
+    const id = server.seedConversation("S", "B");
+    server.agentReply(id, "hi");
+    await client.connect();
+    await client.refreshConversations({ status: "any" });
+    await client.refreshUnread();
+    await flush();
+
+    server.agentReads(id);
+    await flush();
+    expect(client.unread.getState().total).toBe(1);
+    expect(client.conversations.getState().items.find((c) => c.id === id)?.unreadCount).toBe(1);
+  });
+
+  test("an older or malformed agent read never moves the position back", async () => {
+    const { client, server } = setup();
+    const id = server.seedConversation("S", "B");
+    await client.connect();
+    await client.refreshConversations({ status: "any" });
+    await flush();
+    const at = server.agentReads(id);
+    await flush();
+
+    const threadId = server.threadIdFor(id);
+    for (const lastReadAt of ["2000-01-01T00:00:00.000Z", "nonsense", undefined]) {
+      server.push({
+        event: "conversation.read",
+        conversationId: threadId,
+        ticketId: id,
+        conversationReadEvent: { conversationId: threadId, ticketId: id, readerType: "agent", lastReadAt },
+      });
+    }
+    await flush();
+    expect(client.conversations.getState().items.find((c) => c.id === id)?.agentLastReadAt?.toISOString()).toBe(at);
   });
 });
 

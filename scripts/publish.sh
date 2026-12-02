@@ -19,5 +19,5 @@ bun run build
 
 for pkg in messaging server react messaging-react messaging-ui; do
   echo "==> publishing $(node -p "require('./$pkg/package.json').name")@$(node -p "require('./$pkg/package.json').version")"
-  (cd "$pkg" && bun publish --access public "${otp_flag[@]}" "${dry_run[@]}")
+  (cd "$pkg" && bun publish --access public ${otp_flag[@]+"${otp_flag[@]}"} ${dry_run[@]+"${dry_run[@]}"})
 done

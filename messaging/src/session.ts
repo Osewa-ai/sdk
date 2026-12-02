@@ -1,5 +1,5 @@
 import { OsewaError, errorFromResponse } from "./errors.ts";
-import type { Customer, FetchLike, SessionGrant, SessionStrategy } from "./types.ts";
+import type { Customer, FetchLike, KeyValueStorage, SessionGrant, SessionStrategy } from "./types.ts";
 
 export const REFRESH_MARGIN_MS = 60_000;
 
@@ -58,16 +58,103 @@ export function identityExchangeStrategy(opts: IdentityExchangeOptions): Session
   };
 }
 
+export interface GrantCache {
+  load(): SessionGrant | null;
+  save(grant: SessionGrant): void;
+  clear(): void;
+}
+
+export function sessionCacheKey(baseUrl: string): string {
+  return `osewa.session.${baseUrl}`;
+}
+
+export function defaultSessionStorage(): KeyValueStorage | null {
+  try {
+    return typeof sessionStorage === "undefined" ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function storageGrantCache(storage: KeyValueStorage, baseUrl: string, userKey: string): GrantCache {
+  const key = sessionCacheKey(baseUrl);
+  const clear = () => {
+    try {
+      storage.removeItem(key);
+    } catch {}
+  };
+  return {
+    load() {
+      let raw: string | null;
+      try {
+        raw = storage.getItem(key);
+      } catch {
+        return null;
+      }
+      if (!raw) return null;
+      const grant = parseCachedGrant(raw, userKey);
+      if (!grant) clear();
+      return grant;
+    },
+    save(grant) {
+      try {
+        storage.setItem(key, JSON.stringify({ userKey, ...grant }));
+      } catch {}
+    },
+    clear,
+  };
+}
+
+function parseCachedGrant(raw: string, userKey: string): SessionGrant | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== "object") return null;
+  const c = v as { userKey?: unknown; token?: unknown; expiresAt?: unknown; customer?: Partial<Customer> | null };
+  if (c.userKey !== userKey || typeof c.token !== "string" || !c.token) return null;
+  if (typeof c.expiresAt !== "number" || !Number.isFinite(c.expiresAt)) return null;
+  const customer = c.customer;
+  if (!customer || typeof customer.id !== "string" || !customer.id) return null;
+  return {
+    token: c.token,
+    expiresAt: c.expiresAt,
+    customer: {
+      id: customer.id,
+      email: typeof customer.email === "string" ? customer.email : "",
+      name: typeof customer.name === "string" ? customer.name : "",
+    },
+  };
+}
+
 export class SessionManager {
   private grant: SessionGrant | null = null;
   private inflight: Promise<SessionGrant> | null = null;
   private closed = false;
+  private restored = false;
 
   constructor(
     private readonly strategy: SessionStrategy,
     private readonly now: () => number,
     private readonly onChange: (customer: Customer | null) => void,
+    private readonly cache: GrantCache | null = null,
   ) {}
+
+  private restore(): void {
+    if (this.restored) return;
+    this.restored = true;
+    if (this.grant || !this.cache) return;
+    const cached = this.cache.load();
+    if (!cached) return;
+    if (cached.expiresAt - REFRESH_MARGIN_MS <= this.now()) {
+      this.cache.clear();
+      return;
+    }
+    this.grant = cached;
+    this.onChange(cached.customer);
+  }
 
   get customer(): Customer | null {
     return this.grant?.customer ?? null;
@@ -75,6 +162,7 @@ export class SessionManager {
 
   async token(): Promise<string> {
     if (this.closed) throw new OsewaError("shutdown", "client was shut down");
+    this.restore();
     const g = this.grant;
     if (g && g.expiresAt - REFRESH_MARGIN_MS > this.now()) return g.token;
     return (await this.refresh()).token;
@@ -89,6 +177,7 @@ export class SessionManager {
         if (this.closed) throw new OsewaError("shutdown", "client was shut down");
         const changed = this.grant?.customer.id !== grant.customer.id;
         this.grant = grant;
+        this.cache?.save(grant);
         if (changed) this.onChange(grant.customer);
         return grant;
       })
@@ -103,6 +192,7 @@ export class SessionManager {
     if (this.closed) return;
     const changed = this.grant?.customer.id !== grant.customer.id;
     this.grant = grant;
+    this.cache?.save(grant);
     if (changed) this.onChange(grant.customer);
   }
 
@@ -111,7 +201,9 @@ export class SessionManager {
   }
 
   invalidate(token: string): void {
-    if (this.grant?.token === token) this.grant = null;
+    if (this.grant?.token !== token) return;
+    this.grant = null;
+    this.cache?.clear();
   }
 
   msUntilRefresh(): number | null {
@@ -123,6 +215,7 @@ export class SessionManager {
     this.closed = true;
     this.grant = null;
     this.inflight = null;
+    this.cache?.clear();
     this.onChange(null);
   }
 }

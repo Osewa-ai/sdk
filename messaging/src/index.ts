@@ -27,8 +27,10 @@ export type {
   Message,
   MessageStatus,
   Page,
+  KeyValueStorage,
   SendInput,
   SenderType,
+  SessionCacheOptions,
   SessionGrant,
   SessionStrategy,
   StartConversationInput,
@@ -45,7 +47,6 @@ export {
   widgetRefreshKey,
 } from "./widget.ts";
 export type {
-  KeyValueStorage,
   WidgetColorRamp,
   WidgetConfig,
   WidgetIdentity,

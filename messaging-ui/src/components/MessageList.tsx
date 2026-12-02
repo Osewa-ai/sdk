@@ -1,12 +1,14 @@
 import type { Attachment } from "@osewa/messaging";
 import {
   groupMessages,
+  lastSeenMessageId,
   renderMessageText,
   useComposer,
   useMarkReadWhenVisible,
   useMediaUrl,
   useMessages,
   useScrollAnchor,
+  useStore,
   type MessageGroup,
 } from "@osewa/messaging-react";
 import { useMemo, useRef } from "react";
@@ -29,6 +31,8 @@ export function MessageList({ conversationId, markRead = true }: MessageListProp
   const scrollRef = useRef<HTMLDivElement>(null);
   const { atBottom, unseen, scrollToBottom } = useScrollAnchor(scrollRef, messages);
   const sections = useMemo(() => groupMessages(messages), [messages]);
+  const agentLastReadAt = useStore(client.conversations).items.find((c) => c.id === conversationId)?.agentLastReadAt;
+  const seenId = useMemo(() => lastSeenMessageId(messages, agentLastReadAt), [messages, agentLastReadAt]);
   const typingNames = typing.map((t) => t.name).filter(Boolean);
 
   return (
@@ -59,7 +63,7 @@ export function MessageList({ conversationId, markRead = true }: MessageListProp
                 <span>{formatDay(section.day, locale, strings)}</span>
               </div>
               {section.groups.map((group) => (
-                <Group key={group.key} group={group} conversationId={conversationId} />
+                <Group key={group.key} group={group} conversationId={conversationId} seenId={seenId} />
               ))}
             </section>
           ))}
@@ -84,7 +88,15 @@ export function MessageList({ conversationId, markRead = true }: MessageListProp
   );
 }
 
-function Group({ group, conversationId }: { group: MessageGroup; conversationId: string }) {
+function Group({
+  group,
+  conversationId,
+  seenId,
+}: {
+  group: MessageGroup;
+  conversationId: string;
+  seenId: string | undefined;
+}) {
   const { strings, components } = useOsewaUI();
   const mine = group.senderType === "customer";
   const Custom = components.Message;
@@ -104,6 +116,7 @@ function Group({ group, conversationId }: { group: MessageGroup; conversationId:
             group,
             isFirstInGroup: i === 0,
             isLastInGroup: i === group.messages.length - 1,
+            seen: seenId !== undefined && m.id === seenId,
           };
           return Custom ? (
             <Custom key={m.clientMessageId ?? m.id} {...props} />
@@ -116,7 +129,7 @@ function Group({ group, conversationId }: { group: MessageGroup; conversationId:
   );
 }
 
-function Bubble({ message, isLastInGroup, conversationId }: MessageProps & { conversationId: string }) {
+function Bubble({ message, isLastInGroup, seen, conversationId }: MessageProps & { conversationId: string }) {
   const { client, strings, locale } = useOsewaUI();
   const { retry, discard } = useComposer(client, conversationId);
   const mine = message.senderType === "customer";
@@ -132,7 +145,7 @@ function Bubble({ message, isLastInGroup, conversationId }: MessageProps & { con
           </div>
         )}
       </div>
-      {(isLastInGroup || message.status !== "sent") && (
+      {(isLastInGroup || seen || message.status !== "sent") && (
         <div className="osw-meta">
           {message.status === "sending" && <span>{strings.sending}</span>}
           {message.status === "failed" && message.clientMessageId && (
@@ -149,6 +162,7 @@ function Bubble({ message, isLastInGroup, conversationId }: MessageProps & { con
           {message.status === "sent" && (
             <time dateTime={message.createdAt.toISOString()}>{formatTime(message.createdAt, locale)}</time>
           )}
+          {seen && <span className="osw-seen">{strings.seen}</span>}
         </div>
       )}
     </div>

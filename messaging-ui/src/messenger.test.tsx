@@ -80,6 +80,52 @@ describe("OsewaMessenger", () => {
     await waitFor(() => expect(client.unread.getState().total).toBe(0));
   });
 
+  test("shows Seen under the customer's last message an agent has read", async () => {
+    const { client, server } = setup();
+    const id = server.seedConversation("Billing", "Charged twice?");
+    render(<OsewaMessenger client={client} locale="en" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Billing/ }));
+    const log = await screen.findByRole("log");
+    await within(log).findByText("Charged twice?");
+    expect(within(log).queryByText("Seen")).toBeNull();
+
+    await waitFor(() => expect(client.connection.getState()).toBe("connected"));
+    act(() => {
+      server.agentReads(id);
+    });
+    const seen = await within(log).findByText("Seen");
+    expect(seen.className).toBe("osw-seen");
+    expect(seen.closest(".osw-message")?.textContent).toContain("Charged twice?");
+
+    const input = screen.getByLabelText("Message");
+    fireEvent.change(input, { target: { value: "Still waiting" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await within(log).findByText("Still waiting");
+    await waitFor(() => expect(server.storedMessages(id).length).toBe(2));
+    expect(within(log).getAllByText("Seen").length).toBe(1);
+    expect(within(log).getByText("Seen").closest(".osw-message")?.textContent).toContain("Charged twice?");
+
+    act(() => {
+      server.agentReply(id, "Refunded");
+    });
+    await within(log).findByText("Refunded");
+    await waitFor(() =>
+      expect(within(log).getByText("Seen").closest(".osw-message")?.textContent).toContain("Still waiting"),
+    );
+  });
+
+  test("the Seen label follows the language", async () => {
+    const { client, server } = setup();
+    const id = server.seedConversation("Factura", "¿Cobro doble?");
+    server.agentReads(id);
+    render(<OsewaMessenger client={client} locale="es" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Factura/ }));
+    const log = await screen.findByRole("log");
+    await within(log).findByText("Visto");
+  });
+
   test("a failed send can be retried from the bubble", async () => {
     const { client, server } = setup();
     const id = server.seedConversation("S", "B");
@@ -112,6 +158,16 @@ describe("OsewaMessenger", () => {
     render(<OsewaMessenger client={client} locale="es-MX" />);
     await screen.findByText("Aún no hay conversaciones");
     expect(screen.getAllByRole("button", { name: "Nueva conversación" }).length).toBeGreaterThan(0);
+  });
+
+  test("takes its language from the client's locale unless the locale prop says otherwise", async () => {
+    const fake = createFakeMessaging({ client: { random: () => 0.5, locale: "es" } });
+    opened.push(fake.client);
+    const first = render(<OsewaMessenger client={fake.client} />);
+    await screen.findByText("Aún no hay conversaciones");
+    first.unmount();
+    render(<OsewaMessenger client={fake.client} locale="en" />);
+    expect(screen.queryByText("Aún no hay conversaciones")).toBeNull();
   });
 
   test("string overrides win over the built-in language", async () => {

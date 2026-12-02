@@ -16,6 +16,13 @@ your team (and its AI agent) answering from Osewa.
 Guide: [In-app messaging SDK](https://docs.osewa.ai/embedded-support/messaging-sdk/).
 Compatibility: [COMPATIBILITY.md](COMPATIBILITY.md).
 
+Component reference: every `@osewa/messaging-ui` component rendered live, with
+its props, theme variables and strings. It is the [`playground`](playground)
+app in this repository, published from the `main` branch to
+<https://osewa-ai.github.io/sdk/> by the
+[Component reference workflow](.github/workflows/pages.yml). To read it
+locally, run `cd playground && bun run dev`.
+
 ## Developing
 
 ```sh
@@ -27,8 +34,15 @@ cd playground && bun run dev
 cd go && go test ./...
 ```
 
-The playground runs the UI kit and a headless example against the in-memory
-fake, with a simulated agent console; no Osewa account needed.
+The playground has two views, both running against the in-memory fake with no
+Osewa account needed. **Components** is the component reference: one section
+per export of `@osewa/messaging-ui`, live, with a snippet and a props table.
+**Playground** runs the UI kit and a headless example side by side, with a
+simulated agent console.
+
+Set `PLAYGROUND_BASE` to build it for a fixed path (`PLAYGROUND_BASE=/sdk/ bun
+run build:playground`). The default is a relative base, which works from any
+path.
 
 ## Contributing
 

@@ -52,6 +52,22 @@ export function groupMessages(messages: Message[], windowMs = GROUP_WINDOW_MS): 
   return sections;
 }
 
+export function lastSeenMessageId(messages: Message[], agentLastReadAt: Date | undefined): string | undefined {
+  const readAt = agentLastReadAt?.getTime();
+  let answered = false;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!m) continue;
+    if (m.senderType !== "customer") {
+      answered = true;
+      continue;
+    }
+    if (m.status !== "sent") continue;
+    if (answered || (readAt !== undefined && m.createdAt.getTime() <= readAt)) return m.id;
+  }
+  return undefined;
+}
+
 function localDayKey(d: Date): string {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }

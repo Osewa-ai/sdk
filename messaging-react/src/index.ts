@@ -16,7 +16,13 @@ export type {
   UseMessagesResult,
   UseStartConversationResult,
 } from "./hooks.ts";
-export { BOTTOM_THRESHOLD_PX, GROUP_WINDOW_MS, groupMessages, useScrollAnchor } from "./presentation.ts";
+export {
+  BOTTOM_THRESHOLD_PX,
+  GROUP_WINDOW_MS,
+  groupMessages,
+  lastSeenMessageId,
+  useScrollAnchor,
+} from "./presentation.ts";
 export type { DaySection, MessageGroup, ScrollAnchor } from "./presentation.ts";
 export { useMediaUrl } from "./media.ts";
 export type { MediaUrl } from "./media.ts";

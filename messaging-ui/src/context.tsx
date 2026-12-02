@@ -9,6 +9,7 @@ export interface MessageProps {
   group: MessageGroup;
   isFirstInGroup: boolean;
   isLastInGroup: boolean;
+  seen: boolean;
 }
 
 export interface AvatarProps {
@@ -58,7 +59,7 @@ export function OsewaUIProvider({
   className,
   children,
 }: OsewaUIOptions & { className?: string; children: ReactNode }) {
-  const resolvedLocale = locale ?? (typeof navigator === "undefined" ? "en" : navigator.language || "en");
+  const resolvedLocale = locale ?? client.locale ?? (typeof navigator === "undefined" ? "en" : navigator.language || "en");
   const value = useMemo<OsewaUIContextValue>(
     () => ({
       client,

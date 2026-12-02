@@ -1,7 +1,7 @@
 import { OsewaError } from "./errors.ts";
 import { Http } from "./http.ts";
 import { PORTAL_REALTIME, Realtime, realClock, type Clock, type RealtimePaths, type WebSocketFactory } from "./realtime.ts";
-import { identityExchangeStrategy, SessionManager } from "./session.ts";
+import { defaultSessionStorage, identityExchangeStrategy, SessionManager, storageGrantCache } from "./session.ts";
 import { createStore, Emitter, type ReadableStore } from "./store.ts";
 import { Thread, type ThreadState } from "./thread.ts";
 import type {
@@ -13,6 +13,7 @@ import type {
   Message,
   Page,
   SessionGrant,
+  SessionCacheOptions,
   SessionStrategy,
   StartConversationInput,
   UnreadSummary,
@@ -33,8 +34,10 @@ import {
 export interface OsewaMessagingOptions {
   baseUrl: string;
   getIdentityToken?: () => Promise<string> | string;
+  locale?: string;
   session?: SessionStrategy;
   sessionTtlSeconds?: number;
+  sessionCache?: SessionCacheOptions;
   fetch?: FetchLike;
   WebSocket?: new (url: string) => WebSocket;
   createSocket?: WebSocketFactory;
@@ -68,6 +71,7 @@ export interface StartedConversation {
 }
 
 export interface OsewaMessaging {
+  readonly locale: string | undefined;
   readonly connection: ReadableStore<ConnectionState>;
   readonly customer: ReadableStore<Customer | null>;
   readonly conversations: ReadableStore<ConversationsState>;
@@ -107,6 +111,7 @@ class Client implements OsewaMessaging {
   readonly customer = createStore<Customer | null>(null);
   readonly conversations = createStore<ConversationsState>({ items: [], loading: false, loaded: false });
   readonly unread = createStore<UnreadSummary>({ total: 0, conversations: 0 });
+  readonly locale: string | undefined;
 
   private readonly baseUrl: string;
   private readonly fetch: FetchLike;
@@ -128,6 +133,7 @@ class Client implements OsewaMessaging {
   constructor(opts: OsewaMessagingOptions) {
     if (!opts.baseUrl) throw new OsewaError("invalid_argument", "baseUrl is required");
     this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
+    this.locale = opts.locale?.trim() || undefined;
     const f = opts.fetch ?? globalThis.fetch;
     if (!f) throw new OsewaError("invalid_argument", "no fetch implementation available");
     this.fetch = f.bind(globalThis);
@@ -147,10 +153,15 @@ class Client implements OsewaMessaging {
         : null);
     if (!strategy) throw new OsewaError("invalid_argument", "pass getIdentityToken or a session strategy");
 
-    this.session = new SessionManager(strategy, () => this.clock.now(), (c) => {
-      this.customer.setState(c);
-      this.emitter.emit("sessionChanged", c);
-    });
+    this.session = new SessionManager(
+      strategy,
+      () => this.clock.now(),
+      (c) => {
+        this.customer.setState(c);
+        this.emitter.emit("sessionChanged", c);
+      },
+      this.grantCache(opts.sessionCache),
+    );
     this.http = new Http({ baseUrl: this.baseUrl, fetch: this.fetch, session: this.session });
 
     const WS = opts.WebSocket ?? (globalThis.WebSocket as (new (url: string) => WebSocket) | undefined);
@@ -184,6 +195,13 @@ class Client implements OsewaMessaging {
         if (this.connection.getState() !== "idle") this.connection.setState("offline");
       },
     );
+  }
+
+  private grantCache(cache: SessionCacheOptions | undefined) {
+    if (!cache) return null;
+    if (!cache.userKey) throw new OsewaError("invalid_argument", "sessionCache.userKey is required");
+    const storage = cache.storage === undefined ? defaultSessionStorage() : cache.storage;
+    return storage ? storageGrantCache(storage, this.baseUrl, cache.userKey) : null;
   }
 
   connect(): Promise<void> {
@@ -319,6 +337,14 @@ class Client implements OsewaMessaging {
       total: serverTotal ?? Math.max(0, u.total - had),
       conversations: Math.max(0, u.conversations - (had > 0 ? 1 : 0)),
     }));
+  }
+
+  private noteAgentRead(conversationId: string, lastReadAt: string | undefined): void {
+    const at = lastReadAt ? Date.parse(lastReadAt) : NaN;
+    if (Number.isNaN(at)) return;
+    const current = this.conversations.getState().items.find((c) => c.id === conversationId);
+    if (!current || (current.agentLastReadAt && current.agentLastReadAt.getTime() >= at)) return;
+    this.upsertConversation({ ...current, agentLastReadAt: new Date(at) });
   }
 
   private bumpUnread(conversationId: string): void {
@@ -479,7 +505,12 @@ class Client implements OsewaMessaging {
         return;
       }
       case "conversation.read": {
-        if (!conversationId || ev.conversationReadEvent?.readerType !== "customer") return;
+        if (!conversationId) return;
+        if (ev.conversationReadEvent?.readerType === "agent") {
+          this.noteAgentRead(conversationId, ev.conversationReadEvent.lastReadAt);
+          return;
+        }
+        if (ev.conversationReadEvent?.readerType !== "customer") return;
         this.clearConversationUnread(conversationId);
         void this.refreshUnread().catch(() => undefined);
         return;

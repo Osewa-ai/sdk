@@ -34,6 +34,7 @@ export interface WireTicket {
   assignedAgentProfilePictureUrls?: WireProfilePictureUrls;
   conversationId?: string;
   unreadCount?: number;
+  agentLastReadAt?: string;
   context?: Record<string, string>;
 }
 
@@ -153,6 +154,8 @@ export function toConversation(baseUrl: string, t: WireTicket): Conversation {
     if (url) agent.avatarUrl = url;
     c.assignedAgent = agent;
   }
+  const agentRead = t.agentLastReadAt ? Date.parse(t.agentLastReadAt) : NaN;
+  if (!Number.isNaN(agentRead)) c.agentLastReadAt = new Date(agentRead);
   return c;
 }
 

@@ -29,6 +29,7 @@ import { createOsewaMessaging } from "@osewa/messaging";
 const osewa = createOsewaMessaging({
   baseUrl: "https://acme.osewa.ai",
   getIdentityToken: () => fetch("/api/support-token").then((r) => r.text()),
+  locale: "es",
 });
 
 await osewa.connect();
@@ -54,6 +55,26 @@ osewa.shutdown();
 ```
 
 Call `shutdown()` when your user signs out.
+
+### Keeping the session across page loads
+
+The session lives in memory, so every full page load exchanges a new identity
+token. If your app reloads the page often, let the client keep the session in
+`sessionStorage`:
+
+```ts
+const osewa = createOsewaMessaging({
+  baseUrl,
+  getIdentityToken,
+  sessionCache: { userKey: currentUser.id },
+});
+```
+
+`userKey` must identify the signed-in user: a cached session saved under a
+different key is discarded, so one person never picks up another's session in
+the same tab. The cache is cleared by `shutdown()`, when the server rejects the
+session, and when the tab closes. Pass `storage` to use something other than
+`sessionStorage`.
 
 ## State
 

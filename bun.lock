@@ -21,11 +21,11 @@
     },
     "messaging": {
       "name": "@osewa/messaging",
-      "version": "0.1.1",
+      "version": "0.1.2",
     },
     "messaging-react": {
       "name": "@osewa/messaging-react",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@osewa/messaging": "workspace:*",
       },
@@ -35,7 +35,7 @@
     },
     "messaging-ui": {
       "name": "@osewa/messaging-ui",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@osewa/messaging": "workspace:*",
         "@osewa/messaging-react": "workspace:*",
@@ -55,7 +55,7 @@
     },
     "react": {
       "name": "@osewa/widget-react",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "peerDependencies": {
         "react": ">=18",
         "react-dom": ">=18",
@@ -63,7 +63,7 @@
     },
     "server": {
       "name": "@osewa/server",
-      "version": "0.1.1",
+      "version": "0.1.2",
     },
   },
   "packages": {

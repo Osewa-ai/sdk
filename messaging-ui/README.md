@@ -39,8 +39,8 @@ the components neither restyle your page nor pick up its element styles.
 
 ## Text and language
 
-English and Spanish are built in and chosen from `locale` (default: the
-browser's). Override any string with `strings={{ conversationsEmpty: "…" }}`.
+English and Spanish are built in and chosen from the `locale` prop, then the
+client's `locale` option, then the browser's language. Override any string with `strings={{ conversationsEmpty: "…" }}`.
 Dates and times follow `locale`.
 
 ## Replacing parts
