@@ -1,0 +1,51 @@
+{
+  "name": "@osewa/messaging",
+  "version": "0.1.1",
+  "description": "Headless client for Osewa in-app support messaging: conversations, messages, realtime, and sessions.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./testing": {
+      "source": "./src/testing/index.ts",
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "keywords": [
+    "osewa",
+    "support",
+    "chat",
+    "messaging",
+    "headless"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://docs.osewa.ai/embedded-support/messaging-sdk/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osewa-ai/sdk.git",
+    "directory": "messaging"
+  },
+  "bugs": {
+    "url": "https://github.com/osewa-ai/sdk/issues"
+  }
+}

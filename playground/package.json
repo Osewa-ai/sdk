@@ -1,0 +1,14 @@
+{
+  "name": "@osewa/messaging-playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@osewa/messaging": "workspace:*",
+    "@osewa/messaging-react": "workspace:*",
+    "@osewa/messaging-ui": "workspace:*"
+  }
+}

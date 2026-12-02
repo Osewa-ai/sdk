@@ -1,0 +1,33 @@
+{
+  "name": "osewa-sdk-workspace",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "messaging",
+    "messaging-react",
+    "messaging-ui",
+    "server",
+    "react",
+    "playground"
+  ],
+  "scripts": {
+    "typecheck": "tsc -b messaging messaging-react messaging-ui server playground && tsc -p react/tsconfig.json",
+    "test": "bun test --conditions=source messaging messaging-react messaging-ui server react",
+    "build": "cd messaging && tsc -p tsconfig.build.json && cd ../messaging-react && tsc -p tsconfig.build.json && cd ../messaging-ui && tsc -p tsconfig.build.json && cp src/styles.css dist/styles.css && cd ../server && tsc -p tsconfig.build.json && cd ../react && tsc -p tsconfig.build.json",
+    "build:playground": "cd playground && vite build"
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
+    "@testing-library/react": "^16.3.3",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "axe-core": "^4.14.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.8"
+  }
+}
